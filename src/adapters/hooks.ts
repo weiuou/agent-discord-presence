@@ -2,9 +2,10 @@ import {emit, request} from '../client.js';
 import type {Agent, PresenceEvent, State} from '../protocol.js';
 import {boundedResponse} from '../completion.js';
 import {dimagentActivity} from '../dimagent-live.js';
+import {hookEvents as managedHooks, validateEvents} from '../integration-events.js';
+// DimAgent hooks are installed manually, outside the managed setup wizard.
 export const hookEvents = {
-  codex: ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PermissionRequest', 'Stop', 'Interrupt', 'SessionEnd'],
-  'claude-code': ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest', 'Notification', 'Stop', 'StopFailure', 'SessionEnd'],
+  ...managedHooks,
   // Checked against the command-hook contract shipped in DimAgent 0.5.21.
   dimagent: ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PermissionRequest', 'PreCompact', 'PostCompact', 'SubagentStart', 'SubagentStop', 'Stop'],
 } as const;
@@ -32,6 +33,8 @@ export function hookEvent(agent: HookAgent, payload: Record<string, unknown>, no
   if (name === 'SessionEnd') state = 'closed';
   if (!state) return;
   return {version: 1, agent: agent as Agent, sessionId: payload.session_id, state, updatedAt: now,
+    ...(agent !== 'dimagent' && ['PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest', 'Notification'].includes(name as string) ? {continuation: true} : {}),
+    ...(agent !== 'dimagent' && name === 'PreToolUse' && typeof payload.tool_name === 'string' && /^[a-zA-Z0-9_.:-]{1,128}$/.test(payload.tool_name) ? {tool: payload.tool_name} : {}),
     ...(typeof payload.model === 'string' ? {model: payload.model} : {}),
     // DimAgent sends a separate run-id hint; the daemon reads a bounded export.
     ...(name === 'Stop' && agent !== 'dimagent' ? {response: boundedResponse(payload.last_assistant_message)} : {})};
@@ -57,8 +60,10 @@ export async function runHook(agent: HookAgent): Promise<void> {
   } catch { /* Hooks are advisory and must emit no model context. */ }
   finally { clearTimeout(timer); process.stdin.destroy(); }
 }
-export function hookConfig(agent: HookAgent, command = 'agent-discord-presence'): object {
-  return {hooks: Object.fromEntries(hookEvents[agent].map(name => [name, [{hooks: [{
+export function hookConfig(agent: HookAgent, command = 'agent-discord-presence', events: readonly string[] = hookEvents[agent]): {hooks: Record<string, {hooks: {type: string; command: string; timeout: number; statusMessage?: string}[]}[]>} {
+  const selected = agent === 'dimagent' ? hookEvents.dimagent : validateEvents(agent, [...events]);
+  return {hooks: Object.fromEntries(selected.map(name => [name, [{hooks: [{
     type: 'command', command: `${command} hook ${agent}`, timeout: 2,
+    ...(agent === 'codex' ? {statusMessage: 'Agent Discord Presence'} : {}),
   }]}]]))};
 }

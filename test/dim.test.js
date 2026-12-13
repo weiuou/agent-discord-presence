@@ -148,6 +148,9 @@ test('Rust Dim plugin lifecycle, native summaries, privacy, cancellation and unl
   assert.equal(externalCalls[0].model, 'override'); assert.equal(externalCalls[0].tools, undefined);
   assert.equal(calls.length, callCount + 4);
 
+  await writeFile(process.env.ADP_CONFIG, '{"agents":{"dimagent":{"summaryTriggers":[]}}}');
+  start('no-reply'); content('Skip reply summary', 'no-reply'); end('no-reply'); await until(() => session()?.state === 'idle');
+  await delay(30); assert.equal(calls.length, callCount + 4);
   await writeFile(process.env.ADP_CONFIG, '{"enabled":false}');
   start('disabled'); content('Should not generate', 'disabled'); end('disabled'); await until(() => session()?.state === 'idle');
   await delay(30); assert.equal(calls.length, callCount + 4);

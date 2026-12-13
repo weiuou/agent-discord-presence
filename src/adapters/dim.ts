@@ -38,7 +38,7 @@ export function dimSessionId(session: string, branch: string): string {
 }
 function settings(): Settings { return resolveSettings(loadSettings(), 'dimagent'); }
 function policy(value: Settings): string {
-  return JSON.stringify([value.enabled, value.service, value.model, value.provider, value.baseUrl,
+  return JSON.stringify([value.enabled, value.summaryTriggers, value.service, value.model, value.provider, value.baseUrl,
     value.apiKeyEnv, value.customPrompt, value.maxLength]);
 }
 
@@ -73,7 +73,7 @@ class Summaries {
       const timer = setTimeout(() => controller.abort(), 60_000); timer.unref();
       try {
         const config = settings();
-        if (!config.enabled || !this.current(job)) continue;
+        if (!config.enabled || !config.summaryTriggers.includes('reply') || !this.current(job)) continue;
         const key = `dimagent:${job.event.sessionId}`;
         const target = await this.target(key);
         if (!target || target.updatedAt !== job.event.updatedAt || target.state !== 'idle' || !this.current(job)) continue;

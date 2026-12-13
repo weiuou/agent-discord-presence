@@ -8,7 +8,8 @@
 - [服务管理](#service)
 - [Dim Rust α](#dim-rust-alpha)
 - [旧版 DimAgent CLI / Desktop](#dimagent-typescript)
-- [其他 Agent](#other-agents)
+- [其他 Agent](#other-agents) · [ChatGPT 桌面端](#chatgpt-desktop)
+- [选择集成事件](#choose-integration-events) · [移除集成](#remove-an-agent-integration) · [外部插件](external-plugins/README.md)
 - [独立配置与预设](#configuration)
 - [摘要、模型和数据流](#summaries)
 - [图标与显示](#display)
@@ -65,9 +66,10 @@ adp stop          # 清除活动并停止服务
 | `--client-id` / `DISCORD_CLIENT_ID` | Discord Application ID |
 | `--socket` / `AGENT_PRESENCE_SOCKET` | 本地服务地址；客户端与服务需一致 |
 | `DISCORD_IPC_PATH` | 覆盖 Discord IPC 路径发现 |
-| `--stale-minutes N` | 命令 hook 的静默超时，1–1440 分钟，默认 30 |
+| `--stale-minutes N` | 命令 hook 和 ChatGPT 的静默超时，1–1440 分钟，默认 30 |
 | `--dry-run` | 输出活动 JSON |
 | `ADP_CONFIG` | 使用指定配置文件 |
+| `ADP_NODE` | 桌面应用及 macOS / Linux 生成的 Hook 启动器使用的 Node 可执行文件路径 |
 
 Windows 使用命名管道，Unix 使用本地 socket。远程 Agent、容器和 SSH 会话需要另外安排可达的本地 IPC 转发；ADP 不会自动跨机器连接桌面 Discord。
 
@@ -194,7 +196,38 @@ adp config set idleMinutes 5 --agent dimagent        # 缩短空闲 hook 会话�
 <a id="other-agents"></a>
 ## 其他 Agent
 
-先启动 ADP，再接入客户端。现有配置需要合并，避免覆盖其他 hooks 或插件。
+先启动 ADP，再接入客户端。现有配置需要合并，避免覆盖其他 hooks 或插件。可用 `adp setup` 选择支持的集成与事件。Dim 仍通过前文介绍的原生插件或手动 hooks 接入，ChatGPT 通过桌面插件接入。
+
+### ChatGPT desktop
+
+The desktop-only plugin is available for local testing. It runs in a local thread with Node.js 22+ on PATH and Discord desktop signed in on the same computer. It has no mobile, remote thread or automatic per-turn integration.
+
+Build the bundled plugin from this repository with `npm ci` and `npm run build:chatgpt`. The build uses `zip` on macOS/Linux and `tar.exe` on Windows. It creates a local marketplace in `build/chatgpt/` and a separate plugin ZIP for distribution. The bundled plugin includes a limited ADP entry point and runs without a global npm install. It can start the shared service and accepts only the ChatGPT activity commands. A service started by the skill uses existing agent registrations and skips discovery of new global npm plugins. Use the full CLI or desktop app to manage integrations.
+
+To try the bundle with the Codex CLI, run these commands from the repository root.
+
+```sh
+codex plugin marketplace add ./build/chatgpt
+codex plugin add agent-discord-presence@adp-local
+```
+
+Alternatively, open the built `build/chatgpt/` folder as a project in ChatGPT desktop. In Work or Codex, open **Plugins**, select the **Agent Discord Presence** local source and install the plugin. Restart the desktop app if needed, then start a new local thread. The repository root also has a source-only marketplace for developers who already have a compatible `adp` on PATH. Choose one source. See [local plugin installation](https://developers.openai.com/plugins/build/plugins).
+
+In a new local thread, type `@` and search for **Agent Discord Presence** or the **Discord Presence** skill. If the picker is unavailable, ask for the plugin by name. Check `codex plugin list --marketplace adp-local --json` for `installed` and `enabled`. A cloud thread cannot run this local plugin.
+
+Try “Show ‘Planning a trip’ with subtitle ‘Kyoto’ as my ChatGPT activity on Discord”, “Check my ChatGPT Discord presence” or “Clear my ChatGPT activity”. You can also run the same actions with the CLI.
+
+```sh
+adp chatgpt set -- 'Planning a trip' 'Kyoto'
+adp chatgpt status
+adp chatgpt clear
+```
+
+Only `set` starts a missing background service. If an older daemon is running, restart it with an updated ADP version when it is safe to interrupt other agents. The skill sends the public title (2–120 characters) and optional subtitle (up to 120 characters) to the local service. It does not forward chat history for automatic summarization. Your display settings and Discord activity sharing settings still apply.
+
+All local threads share `chatgpt:desktop`. Publishing replaces the previous title, keeps the elapsed time and refreshes the working session. A pinned agent retains priority. Check `selected` and `acknowledged` in the status result to distinguish local selection from Discord confirmation. A disconnected client can receive the activity on reconnect.
+
+Closing a thread leaves the activity in place until you clear it or it expires after 30 minutes without a new publication by default (controlled by `start --stale-minutes`). Clear the activity before removing the plugin in ChatGPT. Clearing leaves the shared service and all other sessions running.
 
 ### Codex
 
@@ -248,6 +281,105 @@ dsh plugin --profile web add /absolute/path/to/agent-discord-presence
 
 插件跟踪真实 idle、授权、错误和卸载。默认通过 Harness 的 `ctx.llm.stream` 复用当前 provider 与模型，只传入 presence 提示词和有界助手回复；选择 `openai-compatible` 后由 ADP daemon 调用外部服务。原生摘要在插件内串行执行，并有取消和过期结果检查。
 
+## Choose integration events
+
+Use the setup wizard to choose an agent and the scenarios you want. Each scenario selects its required event combination; enter `advanced` to choose individual event numbers or names. Required plugin callbacks and paired dependencies are included automatically:
+
+```sh
+adp setup
+adp setup codex
+adp scenarios codex
+adp events codex
+adp events pi
+```
+
+For scripts, select scenarios, a profile, or explicit events. Non-interactive setup without a selection fails immediately instead of waiting for input. Interactive setup previews changes and asks before applying them; explicit parameter-based setup applies the requested selection directly unless `--dry-run` is used.
+
+```sh
+adp setup codex --scenarios work-status,reply-summary,tool-summary,waiting,cleanup --dry-run
+adp setup codex --scenarios work-status,reply-summary,cleanup
+adp setup codex --profile recommended --dry-run
+adp setup codex --profile lightweight
+adp setup codex --events SessionStart,UserPromptSubmit,Stop,SessionEnd
+adp setup claude-code --path .claude/settings.json --events UserPromptSubmit,Stop,SessionEnd
+adp setup pi --profile lightweight
+adp config codex --events Stop,SessionEnd
+adp config opencode --profile lightweight
+```
+
+`recommended` includes every supported event. `lightweight` keeps basic lifecycle, cleanup, and available error reporting, omitting optional tool updates, waiting status, and reply collection. Hooks collect replies through `Stop`, so lightweight Codex/Claude Code integrations still support automatic summaries. Lightweight OpenCode/Pi/Harness configurations do not collect replies. Existing automatic-summary settings are preserved; the preview explains when event selection prevents new summaries.
+
+Setup reads the actual target file and lists events to add, keep, and remove. An unchanged selection does not rewrite the file or create another backup. Existing selections are retained when no profile/events override is supplied to a preview. `config AGENT` continues to print configuration without installing it, and accepts `--profile` or `--events` too. Only events implemented by this version's adapter are offered; unsupported event names are rejected.
+
+| Agent | Selection behavior |
+| --- | --- |
+| Codex / Claude Code | Register individual hooks. All are optional; previews explain degraded status, summary, and cleanup behavior. |
+| OpenCode | Select event processing within its unified plugin entry. Session status and cleanup callbacks remain required. |
+| Pi | Select optional `pi.on()` subscriptions. `agent_settled` and the core session lifecycle remain required. |
+| DeepSeek Harness | Select optional agent events and nested `session/event` payloads. Disposal, unload, and essential lifecycle callbacks remain required. |
+
+Permission/prompt start and completion callbacks must be selected together for plugin adapters. Reply collection can also require multiple callbacks. `adp events AGENT` shows these dependencies; explicit CLI selections must include them. The desktop selector and wizard include related callbacks together.
+
+In the desktop app, **Agents → Setup → Direct configuration** starts with scenarios. Choose **Summarize after each reply** and/or **Summarize during tool calls**, plus work status, waiting, errors, and cleanup as needed. Tool summaries are currently offered for Codex and Claude Code. **Clear activity when the session closes** removes Presence; it does not generate a final summary. A reply finishing (`Stop`) does not close the session (`SessionEnd`).
+
+Expand **Advanced: individual events** to see every supported hook/event, its description, profiles, and individual checkboxes. Disabling a shared hook can affect several scenarios; missing summary events are shown as warnings. Advanced exclusions remain disabled after preview or reopening. Turning off a summary scenario preserves hooks still used for status or another scenario. Required plugin callbacks stay enabled, and paired callbacks are selected together.
+
+After changing a scenario, event selection, or path, choose **Preview configuration**, review the event diff and summary timing, then **Apply configuration**. The fixed footer keeps these actions available while scrolling. **Agent prompt** includes both the selected integration and the summary timing command. **Manual configuration** copies the hook JSON/entry and provides a separate command to save timing; run both. Copying does not mark anything installed. Existing integration files receive a private backup, and changes to the integration or Presence settings require a fresh preview.
+
+Summary timing is saved per agent as `summaryTriggers`, defaulting to `["reply"]`. `[]` disables automatic summary triggers while retaining lifecycle events. The global `enabled` switch still controls automatic generation. Raw event selection remains independent, allowing advanced exclusions:
+
+```sh
+adp setup codex --events SessionStart,UserPromptSubmit,PreToolUse,PostToolUse,Stop,SessionEnd --summary-triggers reply,tool --dry-run
+adp config set summaryTriggers '["reply","tool"]' --agent codex
+adp config set summaryTriggers '[]' --agent codex
+```
+
+Discord publication is coalesced to at most one update every five seconds; every tool call is an opportunity to refresh context, not a guarantee that every intermediate title will be displayed.
+
+OpenCode and Pi store custom choices in their generated entry files; partial edits use this installation's adapter so its event-selection API is available. Reload the extension/plugin after changes. Harness stores its choices in `integrations/deepseek-harness.json` next to the Presence config file (`ADP_CONFIG` or its default). `adp setup deepseek-harness --profile lightweight` saves this policy; install/update the plugin separately using the Harness profile you use, and reload it. The Harness process must use the same `ADP_CONFIG` when that path is customized. This command does not register the plugin with Harness or confirm that it is loaded.
+
+## Remove an agent integration
+
+Remove Presence hooks, plugins, or extensions with the CLI:
+
+```sh
+adp uninstall codex --dry-run
+adp uninstall codex
+adp uninstall claude-code
+adp uninstall opencode
+adp uninstall pi
+```
+
+To remove only some hooks or disable optional plugin events, pass `--events` or use the removal wizard:
+
+```sh
+adp uninstall codex --events PreToolUse,PostToolUse --dry-run
+adp uninstall codex --events PreToolUse,PostToolUse
+adp uninstall pi --events ui_prompt_start,ui_prompt_end
+adp uninstall deepseek-harness --events approval/asked,approval/decided
+adp uninstall codex --interactive
+```
+
+With `--events`, other registered events remain active. For plugins, the command rewrites the recognized entry or Harness policy to disable those events and preserves required callbacks. Dependent events must be disabled together. Without `--events`, the original whole-integration removal behavior is retained. The interactive wizard offers event numbers/names or `all` for the entire integration.
+
+By default, these commands inspect the user-level files listed in the setup instructions above. To remove a project-level integration or use a custom location, specify the exact file:
+
+```sh
+adp uninstall codex --path .codex/hooks.json --dry-run
+adp uninstall codex --path .codex/hooks.json
+adp uninstall opencode --path .opencode/plugins/agent-presence.ts
+```
+
+`--dry-run` lists the recognized commands or entry file without writing anything. Removal creates a private, byte-for-byte backup next to the original file (`FILE.adp-backup-UUID.bak`) and prints its path. Hook removal preserves unrelated settings and other hooks, including hooks sharing the same event or matcher group. The hook file must be valid JSON; unsupported or invalid configurations are left for manual review. OpenCode and Pi entry files are deleted only when their entire content is a recognized Presence export; files containing custom code are left untouched. Repeating removal when nothing is installed succeeds without creating another backup.
+
+Automatic recognition covers `adp hook AGENT`, `agent-discord-presence hook AGENT`, and hooks generated for the current CLI installation, including `ADP_CONFIG` and `AGENT_PRESENCE_SOCKET` assignment prefixes and an optional `env` launcher. The exact generated runtime Node launcher is recognized too; modified launchers and arbitrary shell wrappers require manual review. Hooks and entry exports referencing another checkout, npm installation, or desktop app bundle are also recognized when that installation's package metadata and target file verify its identity. Detection never executes the referenced code. Package exports `agent-discord-presence/opencode` and `agent-discord-presence/pi` are supported too. Missing or unverifiable installations and modified commands require manual review. If recognized hooks coexist with possible unrecognized Presence hooks, the recognized hooks are removed and the output asks you to review the rest. A configuration that can only be handled manually exits with status 1.
+
+In the desktop app, open **Agents → ⋯ → Remove integration…** for an agent. The installed events appear immediately as checkboxes, initially unselected. Select the events to remove/disable, or use **Select all** / **Clear selection**. Choose **Preview again**, review the changes, then confirm **Remove selected**. Required plugin callbacks stay active for a partial removal; **Remove entire integration** is a separate option for deleting a plugin entry altogether. Changing a path or selection requires a fresh preview. The app checks that the file still matches the preview, displays any error in the dialog, and shows the backup path after modifying an existing file. **No sessions detected** does not indicate whether an integration is installed.
+
+For DeepSeek Harness, remove Presence through Harness's plugin manager in the profile where you installed it; the desktop dialog and `adp uninstall deepseek-harness` provide this guidance. Integrations loaded through Codex/Claude Code plugin managers or command-line plugin options also need to be removed through their original installation mechanism; the command edits hook configuration, not plugin registrations. Stop passing `--plugin-dir` to Claude Code or `-e` to Pi for one-off loads.
+
+Reload extensions, restart the agent, or begin a new session after removal. Existing activity may remain until its session ends or expires. Removal preserves Presence preferences and leaves the shared service running for your other agents.
+
 <a id="configuration"></a>
 ## 独立配置与预设
 
@@ -261,7 +393,7 @@ adp config set maxLength 72 --agent dimagent
 adp config unset customPrompt --agent dimagent
 ```
 
-`--agent` 可选值为 `codex`、`claude-code`、`opencode`、`pi`、`deepseek-harness` 和 `dimagent`。不带该选项时修改共享设置；两代 Dim 共用 `dimagent`。
+`--agent` 可选值为 `codex`、`claude-code`、`opencode`、`pi`、`deepseek-harness`、`dimagent`、`chatgpt` 以及已安装的外部插件 ID。不带该选项时修改共享设置；两代 Dim 共用 `dimagent`。
 
 配置优先级从低到高为：内置默认值及 Agent 图标、全局预设、Agent 预设、显式全局设置、显式 Agent 设置。对象递归合并，数组和 `null` 替换继承值。`unset --agent` 移除该层覆盖并恢复继承。
 
@@ -272,6 +404,7 @@ adp config unset customPrompt --agent dimagent
 | `maxLength` | `72`；生成标题与副标题各自的字符上限，允许 20–120 |
 | `service` | `session`；使用当前 Agent 的原生服务，或设为 `openai-compatible` |
 | `model` / `provider` | 空字符串；跟随会话，非空时覆盖 |
+| `summaryTriggers` | 默认 `["reply"]`；控制完成摘要和可选的工具调用摘要，见[选择集成事件](#choose-integration-events) |
 | `liveSummaries` | `true`；旧版 DimAgent 的目标标题与阶段显示开关 |
 | `idleMinutes` | `0`；空闲命令 hook 的额外超时，正整数 1–1440 分钟 |
 | `presence` | 图标、文字、计时器等显示覆盖 |
@@ -442,6 +575,9 @@ Codex、Claude Code 和旧版 DimAgent 的命令 hooks 没有可信的常驻 hos
 
 <a id="verification"></a>
 ## 开发与验证
+
+The optional [project website](apps/website/) uses Vite, TypeScript and React, with its own dependencies. From the repository root, run `npm --prefix apps/website ci` and `npm --prefix apps/website run dev`. Open the printed URL under `/agent-discord-presence/`. The privacy page at `/agent-discord-presence/privacy/` uses [PRIVACY.md](PRIVACY.md). To build and preview locally, run `npm --prefix apps/website run build` and `npm --prefix apps/website run preview`. Only `apps/website/dist/` contains the generated site. These commands do not deploy to GitHub Pages.
+
 
 ```sh
 npm run check

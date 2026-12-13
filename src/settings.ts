@@ -7,11 +7,13 @@ import {DEFAULT_PROMPT_CONFIG} from './prompts.js';
 import {validatePresence, type PresenceOverrides} from './presentation.js';
 import {agents, type Agent} from './protocol.js';
 import {PRESETS} from './preset-data.js';
-export interface Settings {enabled: boolean; liveSummaries: boolean; idleMinutes: number; customPrompt: string; maxLength: number; model: string;
+import {agentKnown, validAgentID, getPlugin, agentName} from './agent-plugins.js';
+import {validateSummaryTriggers, type SummaryTrigger} from './integration-events.js';
+export interface Settings {enabled: boolean; liveSummaries: boolean; idleMinutes: number; summaryTriggers: SummaryTrigger[]; customPrompt: string; maxLength: number; model: string;
   service: 'session' | 'openai-compatible'; provider: string; baseUrl: string; apiKeyEnv: string; presence: PresenceOverrides}
 export interface SettingsLayer extends Partial<Settings> {presets?: string[]}
 export interface Configuration extends SettingsLayer {agents?: Partial<Record<Agent, SettingsLayer>>}
-export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({enabled: true, liveSummaries: true, idleMinutes: 0, ...DEFAULT_PROMPT_CONFIG,
+export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({enabled: true, liveSummaries: true, idleMinutes: 0, summaryTriggers: ['reply'] as SummaryTrigger[], ...DEFAULT_PROMPT_CONFIG,
   service: 'session', model: '', provider: '', baseUrl: '', apiKeyEnv: 'OPENAI_API_KEY', presence: {}});
 export function settingsPath(): string {
   return process.env.ADP_CONFIG ?? join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'agent-discord-presence', 'config.json');
@@ -31,6 +33,7 @@ function validateBase(value: unknown): Settings {
   if (typeof s.enabled !== 'boolean' || typeof s.liveSummaries !== 'boolean' || typeof s.customPrompt !== 'string' || s.customPrompt.length > 4000 ||
       typeof s.model !== 'string' || s.model.length > 128 || !Number.isInteger(s.maxLength) || s.maxLength < 20 || s.maxLength > 120) throw new Error('Invalid summary settings');
   s.presence = validatePresence(s.presence);
+  s.summaryTriggers = validateSummaryTriggers(s.summaryTriggers);
   return s;
 }
 /** Objects inherit recursively; arrays and null explicitly replace inherited values. */
@@ -72,7 +75,8 @@ export function validateSettings(value: unknown): Configuration {
     if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)) throw new Error('Invalid agent settings');
     settings.agents = {};
     for (const [agent, patch] of Object.entries(overrides)) {
-      if (!agents.includes(agent as Agent)) throw new Error('Invalid agent settings');
+      // Saved scopes survive removal, or loading configuration before installing its plugin.
+      if (!validAgentID(agent)) throw new Error('Invalid agent settings');
       settings.agents[agent as Agent] = validateLayer(patch);
     }
   }
@@ -83,7 +87,8 @@ export function validateSettings(value: unknown): Configuration {
 export function resolveSettings(config: Configuration, agent?: Agent): Settings {
   const {agents: overrides, presets = [], ...base} = config;
   const {presets: agentPresets = [], ...explicit} = agent ? overrides?.[agent] ?? {} : {};
-  const defaults = agent ? {presence: {assets: PRESETS[agent]?.presence?.assets ?? {}}} : {};
+  const image = agent ? getPlugin(agent)?.manifest.presenceImage : undefined;
+  const defaults = agent ? {presence: {assets: image ? {large_image: image, large_text: agentName(agent)} : PRESETS[agent]?.presence?.assets ?? {}}} : {};
   let result: unknown = defaults;
   for (const layer of [resolvePresets(presets), resolvePresets(agentPresets), base, explicit]) {
     result = mergeSettings(result, layer);
@@ -103,7 +108,7 @@ export async function saveSetting(key: string, value: unknown, unset = false, ag
   if (keys.some(k => !k || ['__proto__', 'constructor', 'prototype'].includes(k)) || (keys.length > 1 && keys[0] !== 'presence')) throw new Error('Invalid setting path');
   let target = draft;
   if (agent) {
-    if (!agents.includes(agent)) throw new Error('Unknown agent');
+    if (!agentKnown(agent)) throw new Error('Unknown agent');
     const overrides = (draft.agents ??= {}) as Record<string, Record<string, unknown>>;
     target = overrides[agent] ??= {};
   }

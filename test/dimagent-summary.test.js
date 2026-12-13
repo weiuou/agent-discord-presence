@@ -102,6 +102,9 @@ test('real Stop hook schedules export off the hook path, reuses the model route 
   const status = await request({type: 'status'}, path);
   assert.equal(status.dimagentCapture.completed, 1); assert.equal(sourceCalls, 1);
   assert.doesNotMatch(JSON.stringify(status), /private|Completed the adapter|never publish/);
+  await writeFile(config, '{"agents":{"dimagent":{"summaryTriggers":[]}}}');
+  await request({type: 'event', event: {...event(), updatedAt: Date.now()}, dimagentRunId: 'no-reply'}, path);
+  await delay(30); assert.equal(sourceCalls, 1);
   await writeFile(config, '{"enabled":false}');
   await request({type: 'event', event: {...event(), updatedAt: Date.now() + 1}, dimagentRunId: 'r2'}, path);
   await delay(30); assert.equal(sourceCalls, 1);

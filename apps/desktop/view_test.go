@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"image/png"
@@ -62,11 +63,7 @@ func TestNativeNavigationPinAndScopedForms(t *testing.T) {
 	if !tt.HasText("Codex · Native preview") {
 		t.Fatal("unsaved appearance did not update the profile preview")
 	}
-	// Native font metrics can put the footer below the viewport on Windows.
-	tt.Scroll(500, 600, 0, 500)
-	if err := tt.Click("Save changes"); err != nil {
-		t.Fatal(err)
-	}
+	tt.Key(ui.Cmd, ui.KeyS)
 	last := requests[len(requests)-1]
 	if last["action"] != "save" || last["scope"] != "global" {
 		t.Fatalf("save request: %#v", last)
@@ -103,22 +100,25 @@ func TestNativeNavigationPinAndScopedForms(t *testing.T) {
 }
 
 func TestNativeViewsFitAndControlsHaveNames(t *testing.T) {
-	for _, size := range [][2]float32{{1120, 820}, {980, 740}, {760, 620}} {
-		for _, page := range []string{"Overview", "Agents", "Appearance", "Summaries", "Preferences"} {
-			a := fixtureApp()
-			a.page = page
-			a.dispatch = func(map[string]any, string) {}
-			tt := ui.NewTester(a.view, int(size[0]), int(size[1]))
-			for _, info := range tt.AccessAll() {
-				if info.Role == ui.RoleButton && strings.TrimSpace(info.Name) == "" {
-					t.Fatalf("unnamed button on %s: %+v", page, info)
+	for _, language := range []string{languageEnglish, languageChinese} {
+		for _, size := range [][2]float32{{1120, 820}, {980, 740}, {760, 620}} {
+			for _, page := range []string{"Overview", "Agents", "Appearance", "Summaries", "Preferences"} {
+				a := fixtureApp()
+				a.prefs.Language = language
+				a.page = page
+				a.dispatch = func(map[string]any, string) {}
+				tt := ui.NewTester(a.view, int(size[0]), int(size[1]))
+				for _, info := range tt.AccessAll() {
+					if info.Role == ui.RoleButton && strings.TrimSpace(info.Name) == "" {
+						t.Fatalf("unnamed button on %s: %+v", page, info)
+					}
+					if info.Bounds.W > 0 && info.Bounds.H > 0 && (info.Bounds.X < 0 || info.Bounds.X+info.Bounds.W > size[0]+1) {
+						t.Fatalf("%s at %v overflows horizontally: %s %+v", page, size, info.Name, info.Bounds)
+					}
 				}
-				if info.Bounds.W > 0 && info.Bounds.H > 0 && (info.Bounds.X < 0 || info.Bounds.X+info.Bounds.W > size[0]+1) {
-					t.Fatalf("%s at %v overflows horizontally: %s %+v", page, size, info.Name, info.Bounds)
+				if page == "Overview" && size[0] == 1120 && language == languageEnglish {
+					saveTestImage(t, tt, "native-overview.png")
 				}
-			}
-			if page == "Overview" && size[0] == 1120 {
-				saveTestImage(t, tt, "native-overview.png")
 			}
 		}
 	}
@@ -190,6 +190,22 @@ func TestDraftPreviewPreservesUnicodeAndDoesNotPublish(t *testing.T) {
 	}
 }
 
+func TestTrayTemplate(t *testing.T) {
+	mask, err := png.Decode(bytes.NewReader(trayIcon()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mask.Bounds().Dx() != 32 || mask.Bounds().Dy() != 32 {
+		t.Fatalf("unexpected tray icon bounds %v", mask.Bounds())
+	}
+	// Template icons use alpha alone. Check that the visor separates the eyes.
+	for x, opaque := range map[int]bool{12: true, 16: false, 20: true} {
+		if _, _, _, alpha := mask.At(x, 19).RGBA(); (alpha > 0x7fff) != opaque {
+			t.Errorf("unexpected tray mask alpha at (%d, 19): %d", x, alpha)
+		}
+	}
+}
+
 func saveTestImage(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
 	dir := os.Getenv("ADP_UI_SNAPSHOTS")
@@ -206,5 +222,23 @@ func saveTestImage(t *testing.T, tt *ui.Tester, name string) {
 	defer file.Close()
 	if err := png.Encode(file, tt.Image()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDimAgentUsesManualSetup(t *testing.T) {
+	a := fixtureApp()
+	a.page = "Agents"
+	a.data.Agents = append(a.agents(), agentDescriptor{ID: "dimagent", Name: "DimAgent", Installed: true, Enabled: true})
+	var requested map[string]any
+	a.dispatch = func(request map[string]any, _ string) { requested = request }
+	tt := ui.NewTester(a.view, 1120, 900)
+	if _, ok := tt.Find("Manage DimAgent integration"); ok {
+		t.Fatal("DimAgent removal belongs to its client")
+	}
+	if err := tt.Click("Set up DimAgent"); err != nil {
+		t.Fatal(err)
+	}
+	if requested["action"] != "integration" || requested["agent"] != "dimagent" {
+		t.Fatalf("unexpected DimAgent setup request: %#v", requested)
 	}
 }

@@ -1,5 +1,7 @@
 # Agent Discord Presence · weiuou fork
 
+![Agent Discord Presence](assets/readme-cover.webp)
+
 把编程 Agent 的任务摘要、工作状态和会话时间显示在 Discord 中。多个 Agent 共用一个本地 ADP 服务，可以分别设置摘要模型、语言、图标和展示样式。
 
 本仓库由 [weiuou](https://github.com/weiuou) 维护，基于 [LitoMore/agent-discord-presence](https://github.com/LitoMore/agent-discord-presence) 继续开发。这里的安装说明、适配范围和验证记录对应 **[weiuou/agent-discord-presence](https://github.com/weiuou/agent-discord-presence)** 的源码版本。
@@ -10,6 +12,7 @@
 
 - 在 Discord 中显示正在工作、等待授权、空闲或错误状态，以及会话经过时间。
 - 根据完成的助手回复生成简短标题和副标题，支持中文、自定义提示词和模型覆盖。
+- Codex 和 Claude Code 可选择在工具调用期间生成摘要，只使用工具名称。
 - 同时接入多个 Agent，自动选择当前活动会话，也可以手动固定会话。
 - 为不同 Agent 分别配置摘要服务、图标、文字、计时器和链接。
 - 接入旧版 DimAgent CLI / Desktop，以及开源 Dim Rust harness 的原生插件。
@@ -22,6 +25,7 @@
 | --- | --- | --- |
 | Dim Rust α（`dima`） | Dim 原生插件，使用 Session 事件和辅助模型服务 | [Rust 版接入](USAGE.md#dim-rust-alpha) |
 | DimAgent TypeScript CLI / Desktop | 命令 hooks，配合匹配的 CLI 与数据目录 | [旧版接入](USAGE.md#dimagent-typescript) |
+| ChatGPT 桌面端 | 在本地对话中按需发布和清除活动 | [ChatGPT 桌面插件](USAGE.md#chatgpt-desktop) |
 | Codex | hooks / 插件包装 | [Codex](USAGE.md#codex) |
 | Claude Code | hooks / 插件包装 | [Claude Code](USAGE.md#claude-code) |
 | OpenCode | 插件 | [OpenCode](USAGE.md#opencode) |
@@ -61,6 +65,20 @@ dima plugin list
 
 将路径换成此 fork 的真实目录。等待 Node runtime 为 `ready`、ADP 插件为 `running` 后启动 `dima`；首次使用需在 Dim 中登录或配置模型。Windows alpha.19 的路径兼容处理见 [接入指南](USAGE.md#dim-windows)。
 
+停止 ADP：
+
+```sh
+adp stop
+```
+
+后台运行不会自动配置开机启动；重启电脑后需要再次启动 ADP。更多配置见 [完整使用指南](USAGE.md)。
+
+## ChatGPT desktop plugin
+
+Share a public title and optional subtitle from a local ChatGPT desktop thread. Try “Show ‘Planning a trip’ as my ChatGPT activity on Discord.” You can check or clear it from any local thread. Updates happen on request.
+
+The [local plugin preview](USAGE.md#chatgpt-desktop) includes the ADP service and requires Node.js 22+ and a signed-in Discord desktop app. It shares the service with your other agents.
+
 ## Desktop app
 
 A native Go desktop app built with MyGo provides live session selection, per-agent appearance and summary settings, a Discord profile-card preview, and a tray quick panel. Both windows use MyGo's GPU-rendered UI toolkit, with no webview or JavaScript frontend.
@@ -73,18 +91,29 @@ npm run desktop:install
 npm run desktop
 ```
 
-Use **Agents → Setup** to copy an installation-specific prompt for your agent, or switch to **Manual configuration** to copy the hook or plugin configuration directly. The app shares the CLI's configuration and local socket. Closing the window keeps the app in the tray; quitting the app leaves the background service running. Use **Stop service** to stop it and clear its Discord activity.
+Use **Agents → Setup → Direct configuration** to choose update scenarios, including summaries after replies or during tool calls (Codex/Claude Code), waiting status, and cleanup on session closure. Scenarios select the necessary event combinations automatically. **Advanced: individual events** keeps profiles and individual hook overrides available. Preview the changes, then apply them. **Agent prompt** and **Manual configuration** copy the selected setup instead. **Agents → ⋯ → Remove integration…** can remove the whole integration or just selected events. Existing files are backed up before changes. The CLI provides `adp setup` and `adp uninstall AGENT --interactive` wizards, plus `--profile`, `--events`, `--dry-run`, and `--path` for scripts; see [event selection](USAGE.md#choose-integration-events) and [removal details](USAGE.md#remove-an-agent-integration). The app shares the CLI's configuration and local socket. Closing the window keeps the app in the tray; quitting the app leaves the background service running. Use **Stop service** to stop it and clear its Discord activity.
 
 See the [desktop development guide](apps/desktop/README.md) for builds and the project structure.
 
+## External Agent plugins
 
-停止 ADP：
+Use **Agents → Install local plugin…** in the desktop app to add optional Agent
+packages distributed separately from the app. Core agents, including Pi, retain
+their built-in upstream integrations. No external Agent plugin is installed by default.
+Their metadata, icons and settings scopes come from the installed package.
 
-```sh
-adp stop
-```
+In **Agents → Install from GitHub or npm…** or with `adp plugin install`, use
+`PACKAGE` or `npm:PACKAGE` to install the same ADP-managed copy from the npm
+registry. Append `@VERSION` to either form for a specific release. Refresh
+Agents to find updates and use **Update** to install them.
 
-后台运行不会自动配置开机启动；重启电脑后需要再次启动 ADP。更多配置见 [完整使用指南](USAGE.md)。
+ADP automatically discovers global packages installed with `npm install -g PACKAGE`
+when they contain a valid `adp-plugin.json`. See the
+[external plugin guide](external-plugins/README.md) for discovery, updates and removal.
+
+## Privacy
+
+See the [privacy policy](PRIVACY.md) for the information shared with Discord and model providers, local storage and how to clear your activity.
 
 ## 常用设置
 

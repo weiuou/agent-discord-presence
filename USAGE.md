@@ -200,9 +200,9 @@ adp config set idleMinutes 5 --agent dimagent        # 缩短空闲 hook 会话�
 
 ### ChatGPT desktop
 
-The desktop-only plugin is available for local testing. It runs in a local thread with Node.js 22+ on PATH and Discord desktop signed in on the same computer. It has no mobile, remote thread or automatic per-turn integration.
+The local plugin combines a ChatGPT skill for on-demand sharing with eight optional Codex lifecycle hooks for automatic updates. It requires Node.js 22+ on PATH and Discord desktop signed in on the same computer.
 
-Build the bundled plugin from this repository with `npm ci` and `npm run build:chatgpt`. The build uses `zip` on macOS/Linux and `tar.exe` on Windows. It creates a local marketplace in `build/chatgpt/` and a separate plugin ZIP for distribution. The bundled plugin includes a limited ADP entry point and runs without a global npm install. It can start the shared service and accepts only the ChatGPT activity commands. A service started by the skill uses existing agent registrations and skips discovery of new global npm plugins. Use the full CLI or desktop app to manage integrations.
+Build the plugin with `npm ci` and `npm run build:chatgpt`. The build uses `zip` on macOS/Linux and `tar.exe` on Windows. It creates a local marketplace in `build/chatgpt/` and a ZIP for manual installation. Both include the skill, hooks and a limited ADP runtime. The hooks use the bundled Node.js script, so they need no global npm install. A service started by the skill uses existing agent registrations and skips discovery of new global npm plugins. Use the full CLI or desktop app to manage integrations.
 
 To try the bundle with the Codex CLI, run these commands from the repository root.
 
@@ -212,6 +212,8 @@ codex plugin add agent-discord-presence@adp-local
 ```
 
 Alternatively, open the built `build/chatgpt/` folder as a project in ChatGPT desktop. In Work or Codex, open **Plugins**, select the **Agent Discord Presence** local source and install the plugin. Restart the desktop app if needed, then start a new local thread. The repository root also has a source-only marketplace for developers who already have a compatible `adp` on PATH. Choose one source. See [local plugin installation](https://developers.openai.com/plugins/build/plugins).
+
+After rebuilding an existing local installation, rerun `codex plugin add agent-discord-presence@adp-local` to refresh the cached files, even when the version stays the same. For automatic updates, follow the [Codex setup steps](#codex). For the skill alone, leave the bundled hooks untrusted or disabled.
 
 In a new local thread, type `@` and search for **Agent Discord Presence** or the **Discord Presence** skill. If the picker is unavailable, ask for the plugin by name. Check `codex plugin list --marketplace adp-local --json` for `installed` and `enabled`. A cloud thread cannot run this local plugin.
 
@@ -231,15 +233,25 @@ Closing a thread leaves the activity in place until you clear it or it expires a
 
 ### Codex
 
-POSIX 环境可运行：
+从 ADP 桌面应用或用 `adp start -b` 启动共享服务。Hooks 只向运行中的服务发送事件，不会自动启动服务。下列接入方式任选一种，避免重复上报事件和生成摘要。
+
+**使用 [ChatGPT 桌面插件](#chatgpt-desktop)** 时，跳过 `adp setup codex` 和桌面应用的直接配置。插件自带 SessionStart、UserPromptSubmit、PreToolUse、PostToolUse、PermissionRequest、Stop、Interrupt 和 SessionEnd 八个 Hooks，不会改写用户或项目的 Hooks 文件。
+
+1. 在 Codex CLI 中打开 `/hooks`，或在桌面端进入 **Settings → Hooks**，确认八个 Hooks 来自 Agent Discord Presence。
+2. 如果之前手动配置过，先停用同一事件的旧 ADP Hooks，保留其他集成。可用 `adp uninstall codex --dry-run` 或 ADP 桌面应用预览要移除的条目。项目级 Hooks 需单独检查。
+3. 审核并信任插件的 Hooks，开启新会话，然后通过 ADP 桌面应用或 `adp status` 检查 Codex 会话。更新后如果 Codex 提示重新审核，请再次检查。
+
+Stop Hook 会将完成的回复文本发送到本地服务。[自动摘要](#summaries)默认开启。若只想显示生命周期状态，请在启用 Hooks 前运行 `adp config set enabled false --agent codex`。
+
+**使用直接配置或手动配置** 时，保持插件自带的 Hooks 关闭。可以使用 ADP 桌面应用的直接配置或运行 `adp setup codex`。如需手动编辑，POSIX 环境可运行以下命令生成 Hooks，使用绝对路径定位软件包并在执行时查找 Node.js。
 
 ```sh
 adp config codex
 ```
 
-将输出合并到 `~/.codex/hooks.json` 或项目 `.codex/hooks.json`，在客户端检查 hooks 的启用/信任状态，然后开启新会话。
+将输出合并到 `~/.codex/hooks.json` 或项目 `.codex/hooks.json`，保留已有的其他 Hooks。在客户端检查 Hooks 的启用和信任状态，然后开启新会话。
 
-Windows 下此绝对路径生成器会报平台限制。可使用 `plugins/codex/agent-discord-presence/hooks/hooks.json` 中的 PATH 命令条目进行合并；`agent-discord-presence` 必须在客户端 PATH 中。仓库也附带 `plugins/codex/agent-discord-presence` 插件包装，marketplace 注册由客户端安装流程完成。
+Windows 下此绝对路径生成器会报平台限制。可使用 `plugins/codex/agent-discord-presence/hooks/hooks.json` 中的 PATH 命令条目进行合并。使用自定义 marketplace 时，也可单独注册仅含 Hooks 的 `plugins/codex/agent-discord-presence` 插件。这两种方式都需要全局安装，并确保 `agent-discord-presence` 在客户端 PATH 中。
 
 ### Claude Code
 

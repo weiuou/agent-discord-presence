@@ -73,11 +73,12 @@ adp stop
 
 后台运行不会自动配置开机启动；重启电脑后需要再次启动 ADP。更多配置见 [完整使用指南](USAGE.md)。
 
-## ChatGPT desktop plugin
+## ChatGPT and Codex plugin
 
-Share a public title and optional subtitle from a local ChatGPT desktop thread. Try “Show ‘Planning a trip’ as my ChatGPT activity on Discord.” You can check or clear it from any local thread. Updates happen on request.
+The [local plugin](USAGE.md#chatgpt-desktop) includes a ChatGPT skill and eight Codex hooks. It requires Node.js 22+ and a signed-in Discord desktop app.
 
-The [local plugin preview](USAGE.md#chatgpt-desktop) includes the ADP service and requires Node.js 22+ and a signed-in Discord desktop app. It shares the service with your other agents.
+- **ChatGPT** — Try “Show ‘Planning a trip’ as my ChatGPT activity on Discord.” You can check or clear this activity from any local thread.
+- **Codex** — Start the shared ADP service and review the plugin hooks in `/hooks` for automatic status updates and reply summaries. Use one set of ADP hooks per event. If you prefer [manual setup](USAGE.md#codex), leave the plugin hooks disabled.
 
 ## Desktop app
 

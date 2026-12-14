@@ -8,7 +8,9 @@ This fork is maintained by [weiuou](https://github.com/weiuou/agent-discord-pres
 
 ## What you share on Discord
 
-When you ask the ChatGPT desktop plugin to publish an activity, it passes a title and optional subtitle to ADP on your computer. If you ask for a summary, the skill asks you to approve the proposed text first. The plugin does not monitor ordinary ChatGPT turns, send a transcript to ADP or call a separate summary model.
+When you ask the ChatGPT skill to publish an activity, it passes a title and optional subtitle to ADP on your computer. If you ask for a summary, the skill asks you to approve the proposed text first. The skill acts only on request.
+
+The same plugin includes eight optional Codex hooks. Once you trust them, they automatically report session activity to the running ADP service independently of the skill. They can send session identifiers, model and tool names, lifecycle state and up to 4,000 characters of a completed assistant reply. Reply summaries are enabled by default and may appear publicly on Discord. Disable the plugin hooks in Codex to use only the skill.
 
 The service sends the selected activity to the signed-in Discord desktop app. Depending on your display settings, it can include the title, subtitle, activity state, timestamps, images, links, buttons and party information. People who can see your Discord activity may see those fields. Discord or its clients may request images from external hosts such as jsDelivr.
 
@@ -24,7 +26,7 @@ The ChatGPT status command returns the ChatGPT activity text, expiry time, conne
 
 ## Other agents and model providers
 
-If you separately configure coding agents, their hooks or extensions can report activity independently of the ChatGPT skill. With automatic summaries enabled, ADP may send up to 4,000 characters of a completed assistant reply, agent information and your summary instructions to the agent’s model or a service you configure. Optional tool summaries use tool names without arguments or output. A configured API key may be read from your environment to authenticate a model request.
+For both bundled hooks and separately configured agent integrations, automatic summaries may send up to 4,000 characters of a completed assistant reply, agent information and your summary instructions to the agent’s model or a service you configure. Optional tool summaries use tool names without arguments or output. A configured API key may be read from your environment to authenticate a model request.
 
 In this fork, legacy DimAgent hooks also pass up to 2,000 characters of the task prompt to the local service. With live summaries enabled, the configured model can receive that text to generate a title while you work. Disable this feature with `adp config set liveSummaries false --agent dimagent`. To summarize a completed run, the service can read local DimAgent session exports. The native Dim Rust plugin uses the completed reply for its summary.
 

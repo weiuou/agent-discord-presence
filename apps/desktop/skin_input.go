@@ -54,7 +54,7 @@ func (a *nativeApp) modalOpen() bool {
 }
 
 func (a *nativeApp) beginShape(w, h float32, pack *skinPack, bar ui.TitleBar) {
-	if runtime.GOOS != "darwin" || a.input.hidden || a.modalOpen() {
+	if !skinWindowChrome() || a.input.hidden || a.modalOpen() {
 		return
 	}
 	count := 0
@@ -66,7 +66,7 @@ func (a *nativeApp) beginShape(w, h float32, pack *skinPack, bar ui.TitleBar) {
 }
 
 func (in *skinInput) begin(key shapeKey) {
-	if runtime.GOOS != "darwin" || in.hidden || key == in.key {
+	if !skinWindowChrome() || in.hidden || key == in.key {
 		return
 	}
 	in.key = key
@@ -86,7 +86,13 @@ func (in *skinInput) apply(w *mygo.Window) {
 		in.rects = m.rectangles()
 		in.building = nil
 		if w != nil {
-			w.SetInputRegion(in.rects)
+			region := in.rects
+			if runtime.GOOS == "windows" && w.IsResizable() && !w.IsMaximized() && !w.IsFullScreen() {
+				// The native sizing frame is outside the skin art. Do not let
+				// the shaped region make it impossible to resize the window.
+				region = appendResizeFrame(region, w.Bounds(), w.ContentBounds())
+			}
+			w.SetInputRegion(region)
 		}
 	}
 }
@@ -228,4 +234,27 @@ func (m *inputShape) rectangles() []mygo.Rectangle {
 		prev, next = next, prev
 	}
 	return out
+}
+
+// Windows' left, right and bottom sizing frame is outside the client area.
+// Its hidden title bar has a thin native resize strip at the client top.
+// Keep the skin's transparent corners and interior holes click-through.
+func appendResizeFrame(region []mygo.Rectangle, outer, client mygo.Rectangle) []mygo.Rectangle {
+	if client.Width <= 0 || client.Height <= 0 {
+		return region
+	}
+	left := max(0, client.X-outer.X)
+	right := max(0, outer.X+outer.Width-client.X-client.Width)
+	bottom := max(0, outer.Y+outer.Height-client.Y-client.Height)
+	w, h := client.Width, client.Height
+	region = slices.Clone(region)
+	region = append(region,
+		mygo.Rectangle{X: -left, Y: 0, Width: left, Height: h + bottom},
+		mygo.Rectangle{X: w, Y: 0, Width: right, Height: h + bottom},
+		mygo.Rectangle{X: 0, Y: h, Width: w, Height: bottom},
+	)
+	if w > 32 && bottom > 0 {
+		region = append(region, mygo.Rectangle{X: 16, Y: 0, Width: w - 32, Height: bottom})
+	}
+	return region
 }

@@ -1,8 +1,6 @@
 package main
 
 import (
-	"runtime"
-
 	"github.com/egoist/mygo"
 )
 
@@ -28,7 +26,7 @@ func windowSizeFor(name string) skinSize {
 	default:
 		return skinSize{1120, 820, 760, 620}
 	}
-	if runtime.GOOS != "darwin" {
+	if !skinWindowChrome() {
 		size.height += 42
 		size.minHeight += 42
 	}

@@ -46,8 +46,9 @@ func main() {
 			Title: "Agent Discord Presence", Content: ui.View(a.view),
 			Width: size.width, Height: size.height, MinWidth: size.minWidth, MinHeight: size.minHeight,
 			TitleBarStyle: mygo.TitleBarHiddenInset, TitleBarHeight: 52,
-			Transparent: runtime.GOOS == "darwin",
-			Vibrancy:    mygo.VibrancySidebar,
+			Transparent:       skinWindowChrome(),
+			HideWindowButtons: runtime.GOOS == "windows",
+			Vibrancy:          mygo.VibrancySidebar,
 		})
 		// A hidden window does not need to monitor global pointer motion.
 		d.main.OnHide(func() {

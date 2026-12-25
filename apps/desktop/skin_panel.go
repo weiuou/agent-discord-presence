@@ -1,7 +1,6 @@
 package main
 
 import (
-	"runtime"
 	"sync"
 
 	"github.com/egoist/mygo/ui"
@@ -109,7 +108,7 @@ var panelFrames = map[string]panelFrame{
 func (a *nativeApp) expandedPanel(c *ui.Context) {
 	w, h := c.Size()
 	head := float32(0)
-	if runtime.GOOS != "darwin" {
+	if !skinWindowChrome() {
 		head = 42
 	}
 	a.beginShape(w, h, a.userSkins[a.prefs.Skin], c.TitleBar())

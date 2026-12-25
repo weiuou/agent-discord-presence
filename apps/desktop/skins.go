@@ -3,7 +3,6 @@ package main
 import (
 	"maps"
 	"math"
-	"runtime"
 	"slices"
 	"sync"
 
@@ -53,7 +52,7 @@ func (a *nativeApp) applySkin() {
 	a.validateIcons()
 	a.syncIcons()
 	a.resizeForSkin()
-	if runtime.GOOS != "darwin" || a.bridge.main == nil {
+	if !skinWindowChrome() || a.bridge.main == nil {
 		return
 	}
 	material := mygo.VibrancySidebar
@@ -97,7 +96,7 @@ func (a *nativeApp) skinView(c *ui.Context) {
 	if pack != nil && pack.Chrome == nil {
 		head = 50
 	}
-	if runtime.GOOS != "darwin" {
+	if !skinWindowChrome() {
 		head += 42
 	}
 	if msg := a.skinError(); msg != "" {

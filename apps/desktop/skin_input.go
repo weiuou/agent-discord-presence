@@ -5,7 +5,6 @@ import (
 	"image"
 	"image/draw"
 	"math"
-	"runtime"
 	"slices"
 
 	"github.com/egoist/mygo"
@@ -54,7 +53,7 @@ func (a *nativeApp) modalOpen() bool {
 }
 
 func (a *nativeApp) beginShape(w, h float32, pack *skinPack, bar ui.TitleBar) {
-	if runtime.GOOS != "darwin" || a.input.hidden || a.modalOpen() {
+	if !skinWindowChrome() || a.input.hidden || a.modalOpen() {
 		return
 	}
 	count := 0
@@ -66,7 +65,7 @@ func (a *nativeApp) beginShape(w, h float32, pack *skinPack, bar ui.TitleBar) {
 }
 
 func (in *skinInput) begin(key shapeKey) {
-	if runtime.GOOS != "darwin" || in.hidden || key == in.key {
+	if !skinWindowChrome() || in.hidden || key == in.key {
 		return
 	}
 	in.key = key

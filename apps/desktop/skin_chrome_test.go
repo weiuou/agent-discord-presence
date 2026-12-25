@@ -4,6 +4,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -48,5 +49,23 @@ func TestWindowsClassicCaption(t *testing.T) {
 		if _, ok := tt.Find(label); !ok {
 			t.Fatal("missing Classic key", label)
 		}
+	}
+}
+
+func TestResizeFramePreservesSkinHoles(t *testing.T) {
+	shape := []mygo.Rectangle{{X: 20, Y: 30, Width: 400, Height: 260}}
+	in := skinInput{rects: appendResizeFrame(shape, mygo.Rectangle{X: 10, Y: 20, Width: 460, Height: 316}, mygo.Rectangle{X: 18, Y: 20, Width: 444, Height: 307})}
+	for _, p := range [][2]int{{-3, 100}, {446, 100}, {200, 309}, {200, 1}, {222, 150}} {
+		if !in.acceptsPoint(p[0], p[1]) {
+			t.Fatalf("resize frame or skin rejected %v", p)
+		}
+	}
+	for _, p := range [][2]int{{4, 4}, {440, 4}, {10, 100}} {
+		if in.acceptsPoint(p[0], p[1]) {
+			t.Fatalf("transparent skin hole blocked %v", p)
+		}
+	}
+	if len(shape) != 1 {
+		t.Fatal("changed pure skin mask")
 	}
 }
